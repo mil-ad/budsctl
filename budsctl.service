@@ -1,0 +1,11 @@
+[Unit]
+Description=budsctl daemon (deliberate Bluetooth earbud connections)
+After=pipewire.service wireplumber.service
+
+[Service]
+ExecStart=%h/.local/bin/budsctl daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -5,45 +5,52 @@ import (
 	"os"
 )
 
-const helpText = `budsctl - Bluetooth device manager
+const helpText = `budsctl - connect Bluetooth earbuds only when you ask
 
 Usage:
-  budsctl <command> [arguments]
+  budsctl daemon              Block managed devices whenever they disconnect
+  budsctl status [--follow]   Show the state of the device in use, as JSON
+  budsctl toggle [DEVICE]     Connect or disconnect a managed device
 
-Commands:
-  daemon          Start the background daemon
-  status          Show the current device state
-  toggle <MAC>    Connect or disconnect a Bluetooth device
+DEVICE is a MAC address or name from the device list. It can be left out
+to disconnect the device in use, or when only one device is listed.
 
-The daemon must be running for status and toggle to work.
-On connect, audio is automatically switched to the Bluetooth device
-if wireplumber (wpctl) is installed.`
+Managed devices are listed in $XDG_CONFIG_HOME/budsctl/devices.json:
+  [{"name": "My Buds", "address": "AA:BB:CC:DD:EE:FF"}]
+
+status and toggle work without the daemon, but only the daemon stops a
+device from reconnecting on its own after it disconnects. While running,
+it also makes the connected device the default PipeWire sink/source
+(needs pw-metadata and pw-dump).`
+
+func usage() {
+	fmt.Fprintln(os.Stderr, helpText)
+	os.Exit(2)
+}
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, helpText)
-		os.Exit(1)
+	args := os.Args[1:]
+	if len(args) == 0 {
+		usage()
 	}
 
 	var err error
-	switch os.Args[1] {
-	case "-h", "--help", "help":
+	switch cmd, rest := args[0], args[1:]; {
+	case cmd == "-h" || cmd == "--help" || cmd == "help":
 		fmt.Println(helpText)
 		return
-	case "daemon":
+	case cmd == "daemon" && len(rest) == 0:
 		err = runDaemon()
-	case "status":
-		err = runStatus()
-	case "toggle":
-		if len(os.Args) < 3 {
-			fmt.Fprintln(os.Stderr, "usage: budsctl toggle <MAC>")
-			os.Exit(1)
-		}
-		err = runToggle(os.Args[2])
+	case cmd == "status" && len(rest) == 0:
+		err = runStatus(false)
+	case cmd == "status" && len(rest) == 1 && (rest[0] == "--follow" || rest[0] == "-f"):
+		err = runStatus(true)
+	case cmd == "toggle" && len(rest) == 0:
+		err = runToggle("")
+	case cmd == "toggle" && len(rest) == 1:
+		err = runToggle(rest[0])
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", os.Args[1])
-		fmt.Fprintln(os.Stderr, helpText)
-		os.Exit(1)
+		usage()
 	}
 
 	if err != nil {
